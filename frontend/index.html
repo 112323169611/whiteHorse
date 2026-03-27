@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>白马Agent</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/styles/github.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min.js"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+</head>
+<body>
+    <div id="app" class="app-wrapper">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo-container">
+                    <div class="logo-frame">
+                        <div class="logo-inner">
+                            <span class="logo-icon">🐴</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="brand-text">
+                    <h2>白马Agent</h2>
+                    <span class="brand-subtitle">智慧 · 沉稳 · 信赖</span>
+                </div>
+            </div>
+            
+            <nav class="sidebar-nav">
+                <button @click="handleNewChat" :class="['nav-btn', {active: activeNav === 'newChat'}]">
+                    <span class="btn-icon"><i class="fas fa-plus"></i></span>
+                    <span class="btn-text">新建会话</span>
+                </button>
+                <button @click="handleHistory" :class="['nav-btn', {active: activeNav === 'history'}]">
+                    <span class="btn-icon"><i class="fas fa-clock-rotate-left"></i></span>
+                    <span class="btn-text">历史记录</span>
+                </button>
+                <button @click="handleSettings" :class="['nav-btn', {active: activeNav === 'settings'}]">
+                    <span class="btn-icon"><i class="fas fa-folder-open"></i></span>
+                    <span class="btn-text">文档管理</span>
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <button @click="handleClearChat" class="danger-btn">
+                    <i class="fas fa-trash-alt"></i> 清空对话
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Settings Panel -->
+            <div v-if="activeNav === 'settings'" class="settings-panel">
+                <div class="settings-header">
+                    <div class="settings-header-content">
+                        <div class="settings-icon">
+                            <i class="fas fa-folder-open"></i>
+                        </div>
+                        <div>
+                            <h2>文档管理中心</h2>
+                            <p>上传文档进行智能向量化，支持 PDF、Word、Excel 格式</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="settings-cards">
+                    <div class="settings-card upload-card">
+                        <div class="card-header">
+                            <div class="card-icon upload-icon">
+                                <i class="fas fa-cloud-arrow-up"></i>
+                            </div>
+                            <h3>上传文档</h3>
+                        </div>
+                        <div class="card-body">
+                            <input 
+                                type="file" 
+                                ref="fileInput" 
+                                @change="handleFileSelect"
+                                accept=".pdf,.doc,.docx,.xls,.xlsx"
+                                style="display: none"
+                            />
+                            <div class="upload-zone" :class="{ 'has-file': selectedFile }" @click="$refs.fileInput.click()">
+                                <div class="upload-content">
+                                    <i class="fas fa-file-circle-plus"></i>
+                                    <p v-if="!selectedFile">点击选择文件</p>
+                                    <p v-else class="selected-name">{{ selectedFile.name }}</p>
+                                    <span class="upload-hint">支持 .pdf .doc .docx .xls .xlsx</span>
+                                </div>
+                            </div>
+                            <button v-if="selectedFile" @click="uploadDocument" class="upload-btn" :disabled="isUploading">
+                                <span v-if="isUploading" class="btn-loading"><i class="fas fa-spinner fa-spin"></i> 上传中...</span>
+                                <span v-else><i class="fas fa-rocket"></i> 开始上传</span>
+                            </button>
+                            <div v-if="uploadProgress" class="upload-progress">
+                                <div class="progress-bar" :style="{ width: uploadProgress + '%' }"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="settings-card docs-card">
+                        <div class="card-header">
+                            <div class="card-icon docs-icon">
+                                <i class="fas fa-files"></i>
+                            </div>
+                            <h3>已上传文档</h3>
+                            <button @click="loadDocuments" class="refresh-btn" title="刷新">
+                                <i class="fas fa-rotate"></i>
+                            </button>
+                        </div>
+                        <div class="card-body">
+                            <div v-if="documentsLoading" class="loading-state">
+                                <div class="loading-spinner"></div>
+                                <span>加载中...</span>
+                            </div>
+                            <div v-else-if="documents.length === 0" class="empty-state">
+                                <div class="empty-illustration">
+                                    <i class="fas fa-inbox"></i>
+                                </div>
+                                <p>暂无文档</p>
+                                <span>上传你的第一个文档开始智能问答</span>
+                            </div>
+                            <div v-else class="documents-list">
+                                <div 
+                                    v-for="doc in documents" 
+                                    :key="doc.filename"
+                                    class="document-item"
+                                >
+                                    <div class="doc-icon" :class="getFileIconClass(doc.file_type)">
+                                        <i :class="getFileIcon(doc.file_type)"></i>
+                                    </div>
+                                    <div class="doc-info">
+                                        <div class="doc-name">{{ doc.filename }}</div>
+                                        <div class="doc-meta">
+                                            <span class="doc-type">{{ doc.file_type }}</span>
+                                            <span class="doc-chunks"><i class="fas fa-layer-group"></i> {{ doc.chunk_count }} 片段</span>
+                                        </div>
+                                    </div>
+                                    <button @click="deleteDocument(doc.filename)" class="delete-btn" title="删除">
+                                        <i class="fas fa-trash-can"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- History Sidebar -->
+            <div v-if="showHistorySidebar" class="history-sidebar">
+                <div class="history-header">
+                    <h3><i class="fas fa-clock-rotate-left"></i> 历史会话</h3>
+                    <button @click="showHistorySidebar = false" class="close-btn">
+                        <i class="fas fa-xmark"></i>
+                    </button>
+                </div>
+                <div class="history-list">
+                    <div v-if="sessions.length === 0" class="empty-history">
+                        <i class="fas fa-comments"></i>
+                        <p>暂无历史记录</p>
+                    </div>
+                    <div 
+                        v-for="session in sessions" 
+                        :key="session.session_id"
+                        class="history-item"
+                        :class="{active: session.session_id === sessionId}"
+                    >
+                        <div class="session-body" @click="loadSession(session.session_id)">
+                            <div class="session-icon">
+                                <i class="fas fa-message"></i>
+                            </div>
+                            <div class="session-info">
+                                <div class="session-title">{{ session.session_id }}</div>
+                                <div class="session-meta">
+                                    <span><i class="fas fa-comments"></i> {{ session.message_count }} 条</span>
+                                    <span><i class="fas fa-clock"></i> {{ new Date(session.updated_at).toLocaleString() }}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <button class="history-delete-btn" @click.stop="deleteSession(session.session_id)" title="删除">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chat Area -->
+            <div v-show="activeNav !== 'settings'" class="chat-area">
+                <header class="chat-header">
+                    <div class="header-info">
+                        <div class="status-indicator">
+                            <span class="status-dot"></span>
+                            <span class="status-text">在线</span>
+                        </div>
+                        <div class="chat-title">
+                            <h1>白马Agent</h1>
+                            <span class="chat-subtitle">为你的知识库赋能</span>
+                        </div>
+                    </div>
+                    <div class="header-actions">
+                        <button class="action-btn" title="历史"><i class="fas fa-clock-rotate-left"></i></button>
+                    </div>
+                </header>
+
+                <div class="chat-container" ref="chatContainer">
+                    <!-- Welcome Screen -->
+                    <div v-if="messages.length === 0" class="welcome-screen">
+                        <div class="welcome-avatar">
+                            <div class="avatar-glow"></div>
+                            <span class="avatar-emoji">🐴</span>
+                        </div>
+                        <h3>你好，我是白马</h3>
+                        <p>基于你的文档知识库，我可以为你提供精准的智能问答服务</p>
+                        <div class="quick-prompts">
+                            <button @click="setPrompt('介绍一下RAG技术的工作原理')" class="prompt-chip">RAG是什么</button>
+                            <button @click="setPrompt('如何提升向量检索的准确率')" class="prompt-chip">优化检索</button>
+                            <button @click="setPrompt('解释一下Auto-Merge检索策略')" class="prompt-chip">Auto-Merge</button>
+                        </div>
+                    </div>
+                    
+                    <!-- Messages -->
+                    <div v-for="(msg, index) in messages" :key="index" :class="['message-wrapper', msg.isUser ? 'user-wrapper' : 'bot-wrapper']">
+                        <div class="message-avatar" v-if="!msg.isUser">
+                            <span>🐴</span>
+                        </div>
+                        
+                        <div class="message-bubble" :class="{ 'thinking-bubble': !msg.isUser && msg.isThinking && !msg.text }">
+                            <!-- Thinking State -->
+                            <div v-if="!msg.isUser && msg.isThinking && !msg.text" class="thinking-content">
+                                <div class="thinking-header">
+                                    <div class="thinking-dots">
+                                        <span></span><span></span><span></span>
+                                    </div>
+                                    <span class="thinking-label">
+                                        {{ msg.ragSteps && msg.ragSteps.length ? msg.ragSteps[msg.ragSteps.length - 1].label : '正在思考...' }}
+                                    </span>
+                                </div>
+                                <div v-if="msg.ragSteps && msg.ragSteps.length" class="thinking-trace">
+                                    <div v-for="(step, sIdx) in msg.ragSteps" :key="sIdx" class="trace-step">
+                                        <span class="step-icon">{{ step.icon || '▶' }}</span>
+                                        <span class="step-text">{{ step.label }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <!-- Message Content -->
+                            <div v-else class="message-text" v-html="msg.isUser ? escapeHtml(msg.text) : parseMarkdown(msg.text)"></div>
+                            
+                            <!-- RAG Trace -->
+                            <div v-if="!msg.isUser && msg.ragTrace" class="rag-trace-panel">
+                                <details class="trace-details">
+                                    <summary>
+                                        <i class="fas fa-magnifying-glass-chart"></i> 检索过程
+                                    </summary>
+                                    <div class="trace-content">
+                                        <div class="trace-item">
+                                            <span class="trace-label">工具</span>
+                                            <span class="trace-value">{{ msg.ragTrace.tool_used ? msg.ragTrace.tool_name : '未使用' }}</span>
+                                        </div>
+                                        <div v-if="msg.ragTrace.retrieval_stage" class="trace-item">
+                                            <span class="trace-label">检索阶段</span>
+                                            <span class="trace-value">{{ msg.ragTrace.retrieval_stage }}</span>
+                                        </div>
+                                        <div v-if="msg.ragTrace.grade_score" class="trace-item">
+                                            <span class="trace-label">相关性评分</span>
+                                            <span class="trace-value highlight">{{ msg.ragTrace.grade_score }}</span>
+                                        </div>
+                                        <div v-if="msg.ragTrace.rewrite_strategy" class="trace-item">
+                                            <span class="trace-label">重写策略</span>
+                                            <span class="trace-value">{{ msg.ragTrace.rewrite_strategy }}</span>
+                                        </div>
+                                        <div v-if="msg.ragTrace.rerank_enabled" class="trace-item">
+                                            <span class="trace-label">Rerank</span>
+                                            <span class="trace-value">{{ msg.ragTrace.rerank_applied ? '已执行' : '未执行' }}</span>
+                                        </div>
+                                        <div v-if="msg.ragTrace.leaf_retrieve_level" class="trace-item">
+                                            <span class="trace-label">召回层级</span>
+                                            <span class="trace-value">L{{ msg.ragTrace.leaf_retrieve_level }}</span>
+                                        </div>
+                                        <div v-if="msg.ragTrace.initial_retrieved_chunks && msg.ragTrace.initial_retrieved_chunks.length" class="sources-section">
+                                            <div class="sources-title">📚 检索结果</div>
+                                            <div v-for="(chunk, sIndex) in msg.ragTrace.initial_retrieved_chunks" :key="sIndex" class="source-card">
+                                                <div class="source-header">
+                                                    <span class="source-file">{{ chunk.filename }}</span>
+                                                    <span v-if="chunk.page_number" class="source-page">P{{ chunk.page_number }}</span>
+                                                </div>
+                                                <div class="source-meta">
+                                                    <span>RRF #{{ chunk.rrf_rank || (sIndex + 1) }}</span>
+                                                    <span v-if="chunk.rerank_score !== null" class="rerank-score">Rerank: {{ Number(chunk.rerank_score).toFixed(4) }}</span>
+                                                </div>
+                                                <div v-if="chunk.text" class="source-excerpt">{{ chunk.text }}</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </details>
+                            </div>
+                        </div>
+                        
+                        <div class="message-avatar user-avatar" v-if="msg.isUser">
+                            <span>👤</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Input Area -->
+                <div class="input-wrapper">
+                    <div class="input-container">
+                        <button class="attach-btn"><i class="fas fa-paperclip"></i></button>
+                        <textarea 
+                            v-model="userInput" 
+                            @keydown="handleKeyDown"
+                            @compositionstart="handleCompositionStart"
+                            @compositionend="handleCompositionEnd"
+                            @input="autoResize"
+                            placeholder="输入消息... (Shift+Enter 换行)" 
+                            rows="1"
+                            ref="textarea"
+                        ></textarea>
+                        <button v-if="isLoading" @click="handleStop" class="send-btn stop-btn" title="停止">
+                            <i class="fas fa-stop"></i>
+                        </button>
+                        <button v-else @click="handleSend" class="send-btn" title="发送">
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+                    </div>
+                    <div class="footer-note">AI 生成内容可能存在误差，请理性参考</div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
